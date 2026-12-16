@@ -1,0 +1,84 @@
+// Power BI measures for the synthetic B2B churn and retention model.
+// Model: dim_customer 1 -> * fact_customer_month, plus a standard date table
+// related to fact_customer_month[month].
+
+Active Customers =
+CALCULATE (
+    DISTINCTCOUNT ( fact_customer_month[customer_id] ),
+    fact_customer_month[active_flag] = 1
+)
+
+Churned Customers =
+CALCULATE (
+    DISTINCTCOUNT ( fact_customer_month[customer_id] ),
+    fact_customer_month[churned_flag] = 1
+)
+
+Customer Base =
+DISTINCTCOUNT ( fact_customer_month[customer_id] )
+
+Monthly Churn % =
+DIVIDE ( [Churned Customers], [Customer Base] )
+
+Active MRR =
+CALCULATE (
+    SUM ( fact_customer_month[mrr] ),
+    fact_customer_month[active_flag] = 1
+)
+
+Churned MRR =
+CALCULATE (
+    SUM ( fact_customer_month[mrr] ),
+    fact_customer_month[churned_flag] = 1
+)
+
+Average MRR per Active Customer =
+DIVIDE ( [Active MRR], [Active Customers] )
+
+Average Usage Score =
+AVERAGE ( fact_customer_month[usage_score] )
+
+Support Tickets =
+SUM ( fact_customer_month[support_tickets] )
+
+Late Payment Accounts =
+CALCULATE (
+    DISTINCTCOUNT ( fact_customer_month[customer_id] ),
+    fact_customer_month[late_payment_flag] = 1,
+    fact_customer_month[active_flag] = 1
+)
+
+// Revenue at risk uses the same transparent rule as sql/04_revenue_at_risk.sql:
+// low usage counts double; ticket overload and late payment add one point each.
+Revenue at Risk =
+CALCULATE (
+    SUM ( fact_customer_month[mrr] ),
+    fact_customer_month[active_flag] = 1,
+    FILTER (
+        fact_customer_month,
+        ( IF ( fact_customer_month[usage_score] < 40, 2, 0 )
+            + IF ( fact_customer_month[support_tickets] >= 5, 1, 0 )
+            + IF ( fact_customer_month[late_payment_flag] = 1, 1, 0 ) ) >= 2
+    )
+)
+
+Accounts at Risk =
+CALCULATE (
+    DISTINCTCOUNT ( fact_customer_month[customer_id] ),
+    fact_customer_month[active_flag] = 1,
+    FILTER (
+        fact_customer_month,
+        ( IF ( fact_customer_month[usage_score] < 40, 2, 0 )
+            + IF ( fact_customer_month[support_tickets] >= 5, 1, 0 )
+            + IF ( fact_customer_month[late_payment_flag] = 1, 1, 0 ) ) >= 2
+    )
+)
+
+Active MRR Previous Month =
+CALCULATE (
+    [Active MRR],
+    DATEADD ( 'Date'[Date], -1, MONTH )
+)
+
+Active MRR MoM % =
+DIVIDE ( [Active MRR] - [Active MRR Previous Month], [Active MRR Previous Month] )
